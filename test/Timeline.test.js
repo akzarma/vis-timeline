@@ -47,6 +47,73 @@ describe("Timeline", () => {
     timeline.setSelection([events[0].id], { animation: false });
   });
 
+  it("keeps explicitly hidden nested groups hidden after collapsing and expanding", () => {
+    const groups = new DataSet([
+      { id: "parent", content: "Parent", nestedGroups: ["shown", "hidden"] },
+      { id: "shown", content: "Shown" },
+      { id: "hidden", content: "Hidden", visible: false },
+    ]);
+    const timeline = new Timeline(document.createElement("div"), [], groups);
+    try {
+      const itemSet = timeline.itemSet;
+      itemSet.toggleGroupShowNested(itemSet.groups.parent, false);
+      assert.deepStrictEqual(timeline.groupsData.getIds(), ["parent"]);
+      itemSet.toggleGroupShowNested(itemSet.groups.parent, true);
+      assert.deepStrictEqual(timeline.groupsData.getIds().toSorted(), [
+        "parent",
+        "shown",
+      ]);
+      assert.strictEqual(groups.get("hidden").visible, false);
+      assert.strictEqual(itemSet.groups.hidden, undefined);
+      assert.ok(itemSet.groups.shown);
+    } finally {
+      timeline.destroy();
+    }
+  });
+
+  it("honors visibility updates made while a nested branch is collapsed", () => {
+    const groups = new DataSet([
+      {
+        id: "parent",
+        content: "Parent",
+        nestedGroups: ["child"],
+        showNested: false,
+      },
+      {
+        id: "child",
+        content: "Child",
+        nestedGroups: ["first", "second"],
+        showNested: false,
+      },
+      { id: "first", content: "First" },
+      { id: "second", content: "Second", visible: false },
+    ]);
+    const timeline = new Timeline(document.createElement("div"), [], groups);
+    try {
+      groups.update([
+        { id: "first", visible: false },
+        { id: "second", visible: true },
+      ]);
+      assert.deepStrictEqual(timeline.groupsData.getIds(), ["parent"]);
+      const itemSet = timeline.itemSet;
+      itemSet.toggleGroupShowNested(itemSet.groups.parent, true);
+      assert.deepStrictEqual(timeline.groupsData.getIds().toSorted(), [
+        "child",
+        "parent",
+      ]);
+      itemSet.toggleGroupShowNested(itemSet.groups.child, true);
+      assert.deepStrictEqual(timeline.groupsData.getIds().toSorted(), [
+        "child",
+        "parent",
+        "second",
+      ]);
+      assert.strictEqual(itemSet.groups.first, undefined);
+      assert.ok(itemSet.groups.second);
+    } finally {
+      timeline.destroy();
+    }
+  });
+
   it("setItems(null) should not crash", function () {
     const timeline = new Timeline(document.createElement("div"), []);
 
